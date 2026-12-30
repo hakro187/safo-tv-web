@@ -934,6 +934,7 @@
     video.setAttribute("playsinline", "");
     video.setAttribute("webkit-playsinline", "");
     video.autoplay = true;
+    video.muted = true; // muted autoplay is allowed; unmuted on playing
     wrap.appendChild(video);
     var msg = el("div");
     msg.id = "player-msg";
@@ -1011,6 +1012,7 @@
     video.addEventListener("playing", function () {
       msg.style.display = "none";
       playBtn.textContent = "⏸";
+      if (video.muted) { try { video.muted = false; } catch (e) {} }
     });
     video.addEventListener("pause", function () { playBtn.textContent = "▶"; });
     video.addEventListener("waiting", function () {
@@ -1028,7 +1030,9 @@
     });
     video.addEventListener("error", function () {
       if (!playerState) return;
-      msg.textContent = "تعذّر تشغيل هذا البث في المتصفح. ممكن الصيغة أو الكودك غير مدعوم هنا، أو السيرفر يمنع التشغيل من المتصفح (CORS). جرّب قناة ثانية أو شغّله من تطبيق الأندرويد.";
+      msg.textContent = "تعذّر تشغيل هذا البث في المتصفح (رمز " +
+        (video.error ? video.error.code : "?") +
+        "). ممكن الصيغة أو الكودك غير مدعوم هنا. جرّب قناة ثانية أو شغّله من تطبيق الأندرويد.";
       msg.style.display = "block";
       pokeBar(true);
     }, true);
@@ -1065,7 +1069,9 @@
       hls.attachMedia(video);
       hls.on(window.Hls.Events.ERROR, function (ev, data) {
         if (data && data.fatal && playerState === ps) {
-          ps.msg.textContent = "تعذّر تشغيل البث. ممكن السيرفر يمنع التشغيل من المتصفح (CORS) أو البث واقف. جرّب قناة ثانية.";
+          ps.msg.textContent = "تعذّر تشغيل البث (" + (data.type || "") + " / " +
+            (data.details || "") + (data.response && data.response.code ?
+            " / رمز " + data.response.code : "") + "). جرّب قناة ثانية.";
           ps.msg.style.display = "block";
           pokeBar(true);
         }
@@ -1073,13 +1079,20 @@
     } else {
       video.src = url;
     }
+    video.muted = true;
     var pr = video.play();
     if (pr && pr.catch) pr.catch(function () {
-      if (playerState === ps) {
-        ps.msg.textContent = "اضغط زر التشغيل ▶";
-        ps.msg.style.display = "block";
-        pokeBar(true);
-      }
+      // Autoplay was refused even muted: retry once the stream can play.
+      if (playerState !== ps) return;
+      var retry = function () {
+        video.removeEventListener("canplay", retry);
+        if (playerState === ps) {
+          video.muted = true;
+          var p2 = video.play();
+          if (p2 && p2.catch) p2.catch(function () {});
+        }
+      };
+      video.addEventListener("canplay", retry);
     });
   }
 
