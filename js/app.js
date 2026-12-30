@@ -913,7 +913,7 @@
   function streamUrl(kind, item, ext) {
     var u = encodeURIComponent(session.user);
     var p = encodeURIComponent(session.pass);
-    if (kind === "live") return hostUrl("/live/" + u + "/" + p + "/" + item.id + ".m3u8");
+    if (kind === "live") return hostUrl("/live/" + u + "/" + p + "/" + item.id + "." + (ext || "m3u8"));
     if (kind === "movie") return hostUrl("/movie/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4"));
     return hostUrl("/series/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4"));
   }
@@ -1079,6 +1079,18 @@
     } else {
       video.src = url;
     }
+    // Old TV/PS4 browsers may stall on HLS without an error: fall back to
+    // the direct .ts stream once if nothing is playing after 12 seconds.
+    if (opts.kind === "live" && isHls && !opts._tsTried) {
+      setTimeout(function () {
+        if (playerState === ps && ps.opts === opts && video.paused &&
+            video.readyState < 3) {
+          opts._tsTried = true;
+          opts.ext = "ts";
+          loadStream(opts);
+        }
+      }, 12000);
+    }
     video.muted = true;
     var pr = video.play();
     if (pr && pr.catch) pr.catch(function () {
@@ -1133,6 +1145,7 @@
       var n = opts.siblings.length;
       opts.index = ((opts.index + delta) % n + n) % n;
       opts.item = opts.siblings[opts.index];
+      opts.ext = "m3u8"; opts._tsTried = false;
       opts.title = opts.item.name;
       loadStream(opts);
       toast(opts.title);
