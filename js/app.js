@@ -61,7 +61,7 @@
   function hostUrl(path) {
     var host = session.host;
     var pageHttps = window.location && window.location.protocol === "https:";
-    if (pageHttps && /^http:\/\//i.test(host) && host.indexOf("safo-tv-proxy") === -1) {
+    if (pageHttps && /^https?:\/\//i.test(host) && host.indexOf("safo-tv-proxy") === -1) {
       return RELAY + "/h/" + encodeURIComponent(host) + path;
     }
     return host + path;
