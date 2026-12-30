@@ -7,6 +7,10 @@
   var LS_SESSION = "safo_web_session";
   var LS_FAVS = "safo_web_favorites";
   var PAGE = 60;
+  // HTTPS relay used automatically when the page is HTTPS and the entered
+  // host is HTTP (browsers block that mix). The entered host travels in the
+  // path, so every user can use their own host/account through the relay.
+  var RELAY = "https://safo-tv-proxy.safo187.workers.dev/L-pDMFxb-3l3N-Ea68qhd_zv";
 
   var session = null;        // {host, user, pass}
   var accountInfo = null;    // user_info from authenticate
@@ -51,8 +55,20 @@
   }
 
   /* ---------- Xtream API ---------- */
+  // Build a request URL for a path on the entered host. On an HTTPS page
+  // with an HTTP host, route through the relay: RELAY/h/<host>/<path>.
+  // If the entered host already is the relay (old saved sessions), keep it.
+  function hostUrl(path) {
+    var host = session.host;
+    var pageHttps = window.location && window.location.protocol === "https:";
+    if (pageHttps && /^http:\/\//i.test(host) && host.indexOf("workers.dev") === -1) {
+      return RELAY + "/h/" + encodeURIComponent(host) + path;
+    }
+    return host + path;
+  }
+
   function apiUrl(action, extra) {
-    var u = session.host + "/player_api.php?username=" + encodeURIComponent(session.user) +
+    var u = "/player_api.php?username=" + encodeURIComponent(session.user) +
             "&password=" + encodeURIComponent(session.pass);
     if (action) u += "&action=" + encodeURIComponent(action);
     if (extra) {
@@ -60,7 +76,7 @@
         if (extra.hasOwnProperty(k)) u += "&" + k + "=" + encodeURIComponent(extra[k]);
       }
     }
-    return u;
+    return hostUrl(u);
   }
 
   // cb(data) / err(messageArabic, kind) kind: network|cors|auth|http|parse
@@ -895,12 +911,11 @@
 
   /* ---------- player ---------- */
   function streamUrl(kind, item, ext) {
-    var base = session.host;
     var u = encodeURIComponent(session.user);
     var p = encodeURIComponent(session.pass);
-    if (kind === "live") return base + "/live/" + u + "/" + p + "/" + item.id + ".m3u8";
-    if (kind === "movie") return base + "/movie/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4");
-    return base + "/series/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4");
+    if (kind === "live") return hostUrl("/live/" + u + "/" + p + "/" + item.id + ".m3u8");
+    if (kind === "movie") return hostUrl("/movie/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4"));
+    return hostUrl("/series/" + u + "/" + p + "/" + item.id + "." + (ext || "mp4"));
   }
 
   function fmtTime(sec) {
